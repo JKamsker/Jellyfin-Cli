@@ -24,25 +24,46 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
-      # Pinned to a SHA on JKamsker/InSpectra@main; bump when upstream
-      # ships changes you want to pick up.
-      #
-      # skip-inspectra-cli: the upstream action's dotnet mode tries to
-      # `dotnet add package InSpectra.Cli`, which 404s on nuget.org. We
-      # don't need it: Spectre.Console.Cli 0.53.1 already exposes
-      # `cli opencli` and `cli xmldoc` natively for this project.
-      - name: Render docs site
-        uses: JKamsker/InSpectra/.github/actions/render@5f9f8949219fb171169fcfdc641de667ef9a6e4a
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
         with:
-          mode: dotnet
-          project: src/Jellyfin.Cli
-          format: html
-          title: JellyfinCli
-          command-prefix: jf
-          output-dir: _site
-          skip-inspectra-cli: 'true'
           dotnet-version: '10.0.x'
           dotnet-quality: 'preview'
+
+      - name: Install InSpectra
+        shell: bash
+        run: dotnet tool install --global InSpectra.Gen
+
+      - name: Restore
+        shell: bash
+        run: dotnet restore --source https://api.nuget.org/v3/index.json
+
+      - name: Generate OpenCLI
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          inspectra generate dotnet src/Jellyfin.Cli/Jellyfin.Cli.csproj \
+            --out "${RUNNER_TEMP}/jellyfin-cli.opencli.json" \
+            --overwrite \
+            --configuration Release \
+            --opencli-mode auto \
+            --command jf \
+            --with-xmldoc \
+            --no-restore \
+            --timeout 180
+
+      - name: Render docs site
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          inspectra render file html "${RUNNER_TEMP}/jellyfin-cli.opencli.json" \
+            --out-dir _site \
+            --overwrite \
+            --compression-level 2 \
+            --title JellyfinCli \
+            --command-prefix jf
 
       - name: Checkout gh-pages base
         uses: actions/checkout@v4
